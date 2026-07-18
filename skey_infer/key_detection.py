@@ -1,7 +1,7 @@
+import csv
 import glob
 import logging
 import os
-import csv
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Tuple
 
@@ -230,10 +230,19 @@ def detect_key(
 
     Returns:
         list[str] | None: List of predicted keys for the audio files. Returns None if no audio files are found.
+
+    Raises:
+        RuntimeError: `device` is not "cpu" but neither CUDA nor MPS is available. An explicit
+            device request that cannot be honored fails loudly instead of silently running on
+            CPU -- a caller who asked for "cuda" and got "cpu" back with no error would have no
+            way to know inference ran somewhere else than requested.
     """
     if device != "cpu" and not torch.cuda.is_available() and not torch.backends.mps.is_available():
-        logging.warning("CUDA and MPS not available. Falling back to CPU.")
-        device = "cpu"
+        raise RuntimeError(
+            f"Requested device '{device}' but neither CUDA nor MPS is available on this "
+            "machine. Pass device='cpu' explicitly if that is what you want -- this function "
+            "no longer silently falls back to CPU."
+        )
 
     d = torch.device(device)
 

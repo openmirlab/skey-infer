@@ -1,8 +1,8 @@
-# skey/cli.py
+# skey_infer/cli.py
 
 import argparse
 
-from skey.key_detection import detect_key
+from skey_infer.key_detection import detect_key
 
 
 def main():

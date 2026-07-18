@@ -1,127 +1,234 @@
-# S-KEY
+# skey-infer
 
-`skey` is a Python package for state-of-the-art automatic **musical key detection** from audio recordings, based on the S-KEY model proposed by Yuexuan Kong et al. The package provides an efficient pipeline for loading audio and inferring musical key using a trained deep learning model ChromaNet. It will be made into a PyPI package soon.
+**S-KEY: Self-supervised Learning of Major and Minor Keys from Audio**
 
-- 📄 [S-KEY: Self-supervised Learning of Major and Minor Keys from Audio](https://arxiv.org/abs/2501.12907)  
-- ✅ Accepted at [ICASSP 2025](https://ieeexplore.ieee.org/xpl/conhome/10887540/proceeding)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.7+-ee4c2c.svg)](https://pytorch.org/)
 
-## Features
+Musical key detection (24-class major/minor) from audio, using a
+self-supervised ChromaNet trained without key labels.
 
-- 🎼 End-to-end musical key detection from raw audio
-- 🧠 A open-sourced pretrained model
-- ⚙️  Simple CLI and Python API
-- 💽 Support for `.wav`, `.mp3`, etc.
-- 🔌 CPU and GPU support
+---
 
+## Why this exists
 
-## Installation
+`skey-infer` reprovides [Deezer Research's S-KEY](https://github.com/deezer/skey),
+the reference implementation for the ICASSP 2025 paper
+"[S-KEY: Self-supervised Learning of Major and Minor Keys from Audio](https://arxiv.org/abs/2501.12907)"
+by Yuexuan Kong et al. The upstream repository has had zero commits in over
+a year, carries no releases or tags, is not published to PyPI, and has one
+unanswered issue open since June 2025 -- a stalled single-author research
+release, the exact profile openmirlab exists to rescue (see the org
+[constitution](https://github.com/openmirlab)'s Mission).
 
-```bash
-poetry install
-```
+This package reprovides that research as a pip/uv-installable,
+inference-only package: a stripped training surface (no dataloader, no loss
+functions, no gin config in the shipped install), a fixed device-selection
+bug (see below), and org-standard naming/packaging. The model architecture
+and pre-trained weights are otherwise unchanged from the original release.
 
-## Usage
+### The device-selection bug this repo fixes
 
-### 🔧 Command Line Interface (CLI)
+Upstream's `detect_key(..., device="cuda")` on a machine without CUDA (or
+`device="mps"` without MPS) logged a warning and silently ran on CPU instead
+-- a caller who explicitly asked for GPU inference had no way to know it
+never happened. `skey_infer.key_detection.detect_key` now raises
+`RuntimeError` instead: an explicit device request that cannot be honored
+fails loudly, never silently substitutes `cpu`. Passing `device="cpu"`
+(the function's own default) is unaffected.
 
-```bash
-poetry skey path/to/audio --device cpu
-```
+---
 
-This will run key detection on the specified audio file or directory using the default model and settings. The prediction will be printed if the path is an audio file, will be saved into a .csv file if the path is a directory.
+## Acknowledgments
 
-To specify additional options, use the following arguments:
+S-KEY is the work of Deezer Research:
 
-```bash
-poetry skey path/to/audio --checkpoint path/to/model.pt --ext mp3 --device cpu
-```
+- **Yuexuan Kong** -- lead author
+- **Gabriel Meseguer-Brocal**, **Vincent Lostanlen**, **Mathieu Lagrange**,
+  **Romain Hennequin** -- co-authors
+- **Source repository**: [deezer/skey](https://github.com/deezer/skey) --
+  the original research code this package reprovides
+- **Paper**: [S-KEY: Self-supervised Learning of Major and Minor Keys from Audio](https://arxiv.org/abs/2501.12907),
+  accepted at [ICASSP 2025](https://ieeexplore.ieee.org/xpl/conhome/10887540/proceeding)
 
-- `--checkpoint`: Path to a custom model checkpoint (`.pt`). If not provided, the default model is used.
-- `--ext`: Audio file extension (default: `wav`), if `path/to/audio` is a directory. Else infers the extension from the file. Supports all formats readable by torchaudio.
-- `--device`: Device to run on (default: `cpu`, e.g., `cuda`, `mps`).
+## Citation
 
+If you use this package in your research, please cite the original paper
+(bibtex copied verbatim from the [upstream repository](https://github.com/deezer/skey)):
 
-**Arguments**:
-
-| Argument                | Description                                               |
-| ----------------------- | --------------------------------------------------------- |
-| `path/to/audio`     | Path to directory with audio files or a single audio file |
-| `--checkpoint`          | Path to model checkpoint (`.pt`). Loads default if not provided. |
-| `--ext`                 | Audio file extension (default: `wav`, supports all formats that can be read by torchaudio) if `path/to/audio` is a directory |
-| `--device`              | Device to run on (default: `cpu`, e.g., `cuda`, `mps`)                  |
-
-
-### 🐍 Python API
-
-```python
-from skey import detect_key
-
-detect_key(
-    audio_dir="path/to/audio",
-    extension="mp3",
-    device="cpu"
-)
-```
-
-**Parameters**:
-
-* `audio_dir` (str): Path to the audio file or directory containing audio files
-* `ckpt_path` (str or None, optional): Path to the model checkpoint file. If `None`, the default model is used.
-* `extension` (str, optional): File extension (default: `"wav"`)
-* `device` (str, optional): Device to run on (default: `cpu`)
-
-## 🗂️ Code organization
-
-```
-skey
-├── Dockerfile
-├── LICENSE
-├── Makefile
-├── poetry.lock
-├── pyproject.toml
-├── README.md
-├── skey
-│   ├── __init__.py
-│   ├── chromanet.py
-│   ├── cli.py
-│   ├── convnext.py
-│   ├── hcqt.py
-│   ├── key_detection.py
-│   ├── models
-│   │   └── skey.pt
-├── tests
-│   ├── nocturne_n02_in_e-flat_major.mp3
-│   └── test_detect_key.py
-└── training_utils
-    ├── config
-    │   └── skey.gin
-    ├── skey_loss.py
-    └── skey.py
-
-```
-
-⚠️ The `training_utils/` directory is **not used** in the `skey` package for inference. However, it is **essential** if you plan to **retrain the model**. It contains:
-
-* full model definition
-* loss functions
-* Configuration file (`skey.gin`)
-
-To retrain, you will need to plug in your own dataloader and training loop using this codebase as a foundation.
-
-## 📚 Reference
-
-If you use this work in your research, please cite:
-
-```
+```bibtex
 @INPROCEEDINGS{kongskey2025,
   author={Kong, Yuexuan and Meseguer-Brocal, Gabriel and Lostanlen, Vincent and Lagrange, Mathieu and Hennequin, Romain},
-  booktitle={ICASSP 2025 - 2025 IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP)}, 
-  title={S-KEY: Self-supervised Learning of Major and Minor Keys from Audio}, 
+  booktitle={ICASSP 2025 - 2025 IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP)},
+  title={S-KEY: Self-supervised Learning of Major and Minor Keys from Audio},
   year={2025},
   pages={1-5},
   doi={10.1109/ICASSP49660.2025.10890222}}
 ```
 
-## 📄 License
+---
 
-The code of **SKEY** is [MIT-licensed](LICENSE).
+## Features
+
+- End-to-end musical key detection from raw audio (24 classes: 12 major + 12 minor)
+- Self-supervised ChromaNet architecture (harmonic VQT front-end, ConvNeXt blocks) --
+  trained without key labels, a different paradigm from supervised key-CNN approaches
+- Simple CLI and Python API
+- Reads any format `torchaudio`/`soundfile` supports (`.wav`, `.mp3`, ...)
+- CPU, CUDA, and MPS support
+
+---
+
+## Scope
+
+**In scope**: inference (forward pass) only. This package ships the
+pre-trained ChromaNet checkpoint and the code path needed to run key
+detection on audio (`skey_infer.key_detection.detect_key` / the
+`skey-infer` CLI).
+
+**Out of scope, forever**: model training and evaluation/benchmarking code.
+Upstream's `training_utils/` (full `Stone` model definition, the training
+loss functions, and a gin training config) is not part of this package --
+`skey_infer/*.py` never imports it. Retraining requires cloning upstream
+directly and plugging in your own dataloader and training loop.
+
+### Model weights: bundled by design (documented size-based exception)
+
+`skey-infer` does **not** download its weights at runtime. The pre-trained
+checkpoint (`skey_infer/models/skey.pt`, a single ~750KB file) is committed
+directly to this git repository and shipped inside the built wheel/sdist, so
+inference runs fully offline immediately after `pip install skey-infer`,
+with no first-run download step.
+
+This is a deliberate, documented exception to the org's default weights
+contract (constitution article 4: weights are normally downloaded at
+runtime, never committed to git). The exception is size-based, the same
+justification as lv-chordia's bundled 28MB ensemble and
+drum-classifier-infer's bundled ~7.3MB checkpoint -- at well under 1MB,
+this is the smallest bundled-weights case in the org, and a runtime
+download/cache/sha256-verify pipeline would buy essentially nothing over
+shipping the bytes directly.
+
+The code (`skey_infer/`) and the bundled checkpoint (`skey_infer/models/skey.pt`)
+ship under the same single MIT `LICENSE` -- there is no separate,
+more-restrictive weights license the way madmom's CC-BY-NC-SA-4.0 weights
+differ from its BSD-2-Clause code; verified by reading the upstream
+`LICENSE` and `README.md` directly (neither states a split).
+
+---
+
+## Install
+
+```bash
+pip install skey-infer
+# or
+uv add skey-infer
+```
+
+## Quick Start
+
+```python
+from skey_infer import detect_key
+
+keys = detect_key(audio_path="path/to/song.mp3", device="cpu")
+print(keys)
+# ['F Major']
+```
+
+```bash
+skey-infer path/to/song.mp3 --device cpu
+```
+
+---
+
+## Usage
+
+### Python API
+
+```python
+from skey_infer import detect_key
+
+# Single file -- returns a one-element list
+detect_key(audio_path="song.wav", device="cpu")
+
+# Directory -- returns a list, one prediction per file found, and (unless
+# cli=True) also writes prediction/predictions.csv under audio_path
+detect_key(audio_path="path/to/songs/", extension="mp3", device="cpu")
+
+# Explicit checkpoint override
+detect_key(audio_path="song.wav", ckpt_path="path/to/custom.pt", device="cpu")
+```
+
+**Parameters**:
+
+- `audio_path` (str): path to an audio file or a directory of audio files
+- `extension` (str, optional): file extension to glob for when `audio_path`
+  is a directory (default: `"wav"`)
+- `device` (str, optional): `"cpu"` (default), `"cuda"`, or `"mps"`. An
+  explicit `"cuda"`/`"mps"` request on a machine where that backend is
+  unavailable raises `RuntimeError` -- it never silently falls back to CPU.
+- `ckpt_path` (str | Path, optional): path to a `.pt` checkpoint. Defaults
+  to the bundled `skey_infer/models/skey.pt`.
+- `cli` (bool, optional): if `True`, prints results instead of returning them.
+
+### Command Line Interface
+
+```bash
+skey-infer path/to/audio.wav --device cpu
+skey-infer path/to/audio/dir --ext mp3 --checkpoint path/to/model.pt --device cuda
+```
+
+Prints the predicted key for a single file; for a directory, writes
+`prediction/predictions.csv` under the given path.
+
+### Key label format
+
+Labels come from the model's own 24-class vocabulary and are returned
+verbatim -- note upstream's `key_map` is inconsistently cased between the
+two modes (major labels are `"<Note> Major"`, capitalized; minor labels are
+`"<Note> minor"`, lowercase; e.g. `"F Major"`, `"C# minor"`, `"Bb Major"`).
+Note names use sharps except for `"Bb"`. See
+`skey_infer/key_detection.py`'s `key_map` for the full 24-entry list. (A
+Phonon provider wrapping this package normalizes both modes to lowercase
+for cross-provider consistency; this package itself returns the raw,
+unmodified labels.)
+
+---
+
+## Development
+
+```bash
+git clone https://github.com/openmirlab/skey-infer.git
+cd skey-infer
+pip install -e ".[dev]"
+```
+
+### Running tests
+
+```bash
+pytest tests/ -v
+```
+
+The suite covers audio loading, checkpoint loading, key inference against a
+known-key fixture (`tests/nocturne_n02_in_e-flat_major.mp3`, expected
+`"D# Major"`), CLI output, and the explicit-unavailable-device error path.
+No network access is required; the checkpoint and test audio are tracked
+in the repo.
+
+---
+
+## License
+
+**MIT License** -- Copyright (c) 2019-present, Deezer SA (original research
+and code); openmirlab maintains this repackaging under the same license.
+See [LICENSE](LICENSE) for full details.
+
+---
+
+## Support
+
+- **Issues**: report bugs against this package at
+  [openmirlab/skey-infer](https://github.com/openmirlab/skey-infer/issues)
+- **Upstream**: for questions about the S-KEY model or research itself, see
+  [deezer/skey](https://github.com/deezer/skey)

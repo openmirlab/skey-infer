@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 import torch
 
-from skey.key_detection import (
+from skey_infer.key_detection import (
     DEFAULT_CHECKPOINT_PATH,
     detect_key,
     infer_key,
@@ -120,3 +120,35 @@ def test_infer_key_short_audio(model_components):
 
     predicted_key = infer_key(hcqt, chromanet, crop_fn, short_waveform, device)
     assert predicted_key == "error"  # "Expected 'error' for very short audio due to processing
+
+
+def test_detect_key_explicit_unavailable_cuda_raises(monkeypatch):
+    """An explicit device request that isn't actually available must raise, never silently
+    fall back to CPU (openmirlab constitution article 4b -- the real bug this repo fixes)."""
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
+
+    with pytest.raises(RuntimeError, match="neither CUDA nor MPS is available"):
+        detect_key(audio_path="irrelevant.wav", device="cuda")
+
+
+def test_detect_key_explicit_unavailable_mps_raises(monkeypatch):
+    """Same guarantee for an explicit 'mps' request."""
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
+
+    with pytest.raises(RuntimeError, match="neither CUDA nor MPS is available"):
+        detect_key(audio_path="irrelevant.wav", device="mps")
+
+
+def test_detect_key_explicit_cpu_never_raises_from_the_device_check(monkeypatch):
+    """The literal default, device='cpu', must stay exempt from the new raise -- current
+    behavior for that value is unchanged by this fix."""
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
+
+    # Reaches the next real step (loading a checkpoint from a path that does not exist) rather
+    # than raising from the device-availability check itself -- proves the device check was
+    # not the source of this FileNotFoundError.
+    with pytest.raises(FileNotFoundError):
+        detect_key(audio_path="irrelevant.wav", device="cpu", ckpt_path="does/not/exist.pt")

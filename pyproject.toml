@@ -1,28 +1,111 @@
-[tool.poetry]
-name = "skey"
-version = "0.1.0"
-description = ""
-authors = ["Yuexuan Kong <ykong@deezer.com>"]
-packages = [
-    { include = "skey" }
-]
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "skey-infer"
+dynamic = ["version"]
+description = "S-KEY: self-supervised musical key detection (major/minor) from audio - ICASSP 2025"
 readme = "README.md"
+license = { file = "LICENSE" }
+authors = [
+    { name = "Yuexuan Kong" },
+    { name = "Gabriel Meseguer-Brocal" },
+    { name = "Vincent Lostanlen" },
+    { name = "Mathieu Lagrange" },
+    { name = "Romain Hennequin" },
+]
+maintainers = [
+    { name = "openmirlab" },
+]
+keywords = [
+    "music",
+    "key-detection",
+    "music-information-retrieval",
+    "audio",
+    "mir",
+    "self-supervised-learning",
+    "deep-learning",
+    "pytorch",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Sound/Audio :: Analysis",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+# Org floor is Python >= 3.10 (constitution article 3); upstream already required ^3.10 via
+# poetry's caret, so this is not a churned bump.
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.7.0",
+    # Reproduced directly (uv resolving torchaudio unbounded picked 2.11.0): with
+    # torchaudio==2.11.0, torchaudio.load(path, backend="soundfile") -- what
+    # skey_infer/key_detection.py's load_audio() calls -- raises "TorchCodec is required for
+    # load_with_torchcodec" instead of loading via soundfile; torchaudio==2.7.0 (matching
+    # torch==2.7.0) loads correctly. The exact version where this broke, between 2.7 and
+    # 2.11, was not bisected -- capped at the newest version actually verified working
+    # (constitution article 3: a ceiling requires a written justification, not a vibe).
+    # Raising this cap requires either re-verifying load_audio() against the new version or
+    # migrating it to torchaudio's current loading API.
+    "torchaudio>=2.7.0,<2.8",
+    # numpy>=2.3 requires Python>=3.11 and numpy>=2.5 requires Python>=3.12 (constitution
+    # article 3's numpy/Python-floor trap); 2.2.x is the newest 2.x line that still supports
+    # this repo's Python 3.10 floor, matching upstream's own "~2.2.0" intent without the
+    # caret's implicit <2.3 ceiling.
+    "numpy>=2.2.0",
+    "tqdm>=4.60",
+    "einops>=0.8",
+    # nnAudio 0.3.3 fixed a real np.float compatibility break against modern numpy/torch
+    # (see upstream commit 918b83d) -- floor, not an exact pin.
+    "nnAudio>=0.3.3",
+    "soundfile>=0.13.1",
+]
 
-[tool.poetry.dependencies]
-python = "^3.10"
-numpy = "~2.2.0"
-torch = "~2.7.0"
-torchaudio = "~2.7.0"
-tqdm = "*"
-einops = "0.8.*"
-nnAudio = "0.3.3"
-soundfile = "^0.13.1"
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+    "mypy>=1.10",
+]
 
-[tool.poetry.group.dev.dependencies]
-mypy = "*"
-ruff = "*"
-pytest = "*"
-pdbr = "*"
+[project.urls]
+Homepage = "https://github.com/openmirlab/skey-infer"
+Repository = "https://github.com/openmirlab/skey-infer"
+"Original Repository" = "https://github.com/deezer/skey"
+"Original Research" = "https://arxiv.org/abs/2501.12907"
+"Bug Reports" = "https://github.com/openmirlab/skey-infer/issues"
+
+[project.scripts]
+skey-infer = "skey_infer.cli:main"
+
+[tool.hatch.version]
+path = "skey_infer/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["skey_infer"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "skey_infer/**/*.py",
+    "skey_infer/models/skey.pt",
+    "/README.md",
+    "/LICENSE",
+    "/CHANGELOG.md",
+    "/pyproject.toml",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 120
@@ -30,10 +113,3 @@ line-length = 120
 [tool.ruff.lint]
 select = ["T203", "E741", "E742", "E743", "F", "I"]
 ignore = ["F401"]
-
-[tool.poetry.scripts]
-skey = "skey.cli:main"
-
-[build-system]
-requires = ["poetry-core>=1.0.0"]
-build-backend = "poetry.core.masonry.api"

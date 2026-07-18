@@ -10,26 +10,13 @@ RUN apt-get update -y && DEBIAN_FRONTEND=noninteractive apt-get install -y \
 # Turn off buffering for easier container logging
 ENV PYTHONUNBUFFERED 1
 
-# Configure Poetry
-ENV POETRY_HOME=/opt/poetry
-ENV POETRY_VENV=/opt/poetry-venv
-ENV POETRY_CACHE_DIR=/opt/.cache
-
-# Install Poetry separated from system interpreter
-RUN python3 -m venv $POETRY_VENV \
-    && $POETRY_VENV/bin/pip install -U pip setuptools \
-    && $POETRY_VENV/bin/pip install poetry==1.8.3
-# Add `poetry` to PATH
-ENV PATH="${PATH}:${POETRY_VENV}/bin"
-
-
-# Now we can install the project's Python dependencies using Poetry
+# Install the project's Python dependencies with pip (hatchling build backend, no Poetry).
 WORKDIR /workspace
-# COPY pyproject.toml poetry.lock ./
-COPY pyproject.toml  ./
-RUN poetry install --no-root
+COPY pyproject.toml README.md LICENSE ./
+COPY skey_infer ./skey_infer
+RUN python3 -m venv /opt/venv \
+    && /opt/venv/bin/pip install -U pip \
+    && /opt/venv/bin/pip install .
+ENV PATH="/opt/venv/bin:${PATH}"
 
-# Copy the project code and run a script
-COPY ./ ./
-
-CMD poetry run python ./__init__.py
+CMD ["skey-infer", "--help"]
