@@ -211,6 +211,128 @@ def load_checkpoint(checkpoint_path: str | Path | None = DEFAULT_CHECKPOINT_PATH
     return torch.load(checkpoint_path, map_location="cpu", weights_only=False)
 
 
+def _ensure_device_available(device: str) -> None:
+    """
+    Validates that an explicitly requested device can actually be honored.
+
+    Args:
+        device (str): Requested device string ("cpu", "cuda", or "mps").
+
+    Raises:
+        RuntimeError: `device` is not "cpu" but neither CUDA nor MPS is available. An explicit
+            device request that cannot be honored fails loudly instead of silently running on
+            CPU -- a caller who asked for "cuda" and got "cpu" back with no error would have no
+            way to know inference ran somewhere else than requested.
+    """
+    if device != "cpu" and not torch.cuda.is_available() and not torch.backends.mps.is_available():
+        raise RuntimeError(
+            f"Requested device '{device}' but neither CUDA nor MPS is available on this "
+            "machine. Pass device='cpu' explicitly if that is what you want -- this function "
+            "no longer silently falls back to CPU."
+        )
+
+
+class KeySession:
+    """
+    A load-once inference session: the checkpoint and model components are loaded a single
+    time for a given device, then reused across any number of detect() calls.
+
+    This is the API for callers that keep a process resident and detect keys repeatedly
+    (e.g. a long-running provider service). The one-shot detect_key() below remains the
+    convenience path: it creates a throwaway session per call, so it still pays a full
+    checkpoint + component load every time -- exactly the behavior it always had.
+
+    Usage:
+        session = KeySession(device="cpu").load()
+        key = session.detect("song.wav")   # no reload
+        key = session.detect("other.wav")  # no reload
+        session.release()                  # drop model references
+
+    Also usable as a context manager (load on enter, release on exit).
+    """
+
+    def __init__(self, device: str = "cpu", ckpt_path: str | Path | None = DEFAULT_CHECKPOINT_PATH):
+        """
+        Args:
+            device (str, optional): Device to perform inference on ("cpu", "cuda", or "mps").
+                Defaults to "cpu".
+            ckpt_path (str | Path | None, optional): Path to the model checkpoint file.
+                None selects the bundled default checkpoint.
+
+        Raises:
+            RuntimeError: `device` is not "cpu" but neither CUDA nor MPS is available --
+                the same fail-loudly device check detect_key() enforces, applied at
+                construction so a session can never exist on an unhonorable device.
+        """
+        _ensure_device_available(device)
+        self.device = torch.device(device)
+        self.ckpt_path = ckpt_path if ckpt_path is not None else DEFAULT_CHECKPOINT_PATH
+        self.sr: int | None = None
+        self._hcqt: VQT | None = None
+        self._chromanet: ChromaNet | None = None
+        self._crop_fn: CropCQT | None = None
+
+    @property
+    def loaded(self) -> bool:
+        """Whether the model components are currently resident in memory."""
+        return self._chromanet is not None
+
+    def load(self) -> "KeySession":
+        """
+        Loads the checkpoint and model components onto the session's device. Idempotent:
+        calling load() on an already-loaded session is a no-op.
+
+        Returns:
+            KeySession: This session, so construction and loading chain in one expression.
+        """
+        if not self.loaded:
+            ckpt = load_checkpoint(self.ckpt_path)
+            self.sr = ckpt["audio"]["sr"]
+            self._hcqt, self._chromanet, self._crop_fn = load_model_components(ckpt, self.device)
+        return self
+
+    def detect(self, audio_path: str) -> str:
+        """
+        Infers the musical key of one audio file using the preloaded components.
+
+        Args:
+            audio_path (str): Path to the audio file.
+
+        Returns:
+            str: Predicted musical key (identical to the one-shot detect_key() result for
+                the same file, device, and checkpoint). Returns "error" if inference fails
+                (e.g. unusably short audio), matching infer_key()'s own sentinel.
+
+        Raises:
+            RuntimeError: The session is not loaded (load() never called, or release()
+                already dropped the components).
+        """
+        if not self.loaded:
+            raise RuntimeError("KeySession is not loaded: call load() before detect().")
+        return infer_key(
+            self._hcqt,
+            self._chromanet,
+            self._crop_fn,
+            load_audio(audio_path, self.sr).to(self.device),
+            self.device,
+        )
+
+    def release(self) -> None:
+        """
+        Drops the model-component references so they can be garbage-collected. The session
+        can be reloaded afterwards with load().
+        """
+        self._hcqt = None
+        self._chromanet = None
+        self._crop_fn = None
+
+    def __enter__(self) -> "KeySession":
+        return self.load()
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.release()
+
+
 def detect_key(
     audio_path: str,
     extension: str = "wav",
@@ -220,6 +342,10 @@ def detect_key(
 ) -> list[str] | None:
     """
     Detects the musical key of audio files using a pre-trained model.
+
+    This is the one-shot convenience path: it creates a throwaway KeySession per call, so
+    every call pays a full checkpoint + component load. Callers that detect keys repeatedly
+    from a resident process should hold a KeySession instead.
 
     Args:
         ckpt_path (str): Path to the model checkpoint file.
@@ -237,19 +363,7 @@ def detect_key(
             CPU -- a caller who asked for "cuda" and got "cpu" back with no error would have no
             way to know inference ran somewhere else than requested.
     """
-    if device != "cpu" and not torch.cuda.is_available() and not torch.backends.mps.is_available():
-        raise RuntimeError(
-            f"Requested device '{device}' but neither CUDA nor MPS is available on this "
-            "machine. Pass device='cpu' explicitly if that is what you want -- this function "
-            "no longer silently falls back to CPU."
-        )
-
-    d = torch.device(device)
-
-    ckpt = load_checkpoint(ckpt_path)
-    sr = ckpt["audio"]["sr"]
-
-    hcqt, chromanet, crop_fn = load_model_components(ckpt, d)
+    session = KeySession(device=device, ckpt_path=ckpt_path).load()
 
     # Determine if input is a single file or a directory
     audio_files = (
@@ -261,12 +375,9 @@ def detect_key(
     if len(audio_files) == 0:
         raise FileNotFoundError(f"No audio files found in {audio_path}.")
 
-    logging.info(f"\n🔑 Computing key for {len(audio_files)} audio files on {d}...\n")
+    logging.info(f"\n🔑 Computing key for {len(audio_files)} audio files on {session.device}...\n")
 
-    results = [
-        infer_key(hcqt, chromanet, crop_fn, load_audio(path, sr).to(d), d)
-        for path in tqdm(audio_files, desc="Processing")
-    ]
+    results = [session.detect(path) for path in tqdm(audio_files, desc="Processing")]
 
     if len(audio_files) == 1:
         print(f"\n✅ Predicted key for {audio_files[0]}: {results[0]}\n")

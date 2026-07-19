@@ -106,8 +106,17 @@ states one, unlike madmom's separate BSD-code/CC-BY-NC-SA-weights split).
 ## Entry points
 
 - CLI: `skey_infer/cli.py` (`skey-infer` console script) -> `detect_key()`
-- Python API: `skey_infer.detect_key` (re-exported from
-  `skey_infer.key_detection`)
+- Python API (one-shot): `skey_infer.detect_key` (re-exported from
+  `skey_infer.key_detection`) -- creates a throwaway `KeySession` per call,
+  so every call pays a full checkpoint + component load.
+- Python API (resident): `skey_infer.KeySession` -- load-once session for
+  callers that keep a process resident and detect keys repeatedly (added
+  2026-07-19 for the Phonon provider wrapper). `KeySession(device=...).load()`
+  loads the checkpoint + components once; `detect(audio_path)` reuses them;
+  `release()` drops the references; context-manager protocol supported. The
+  session constructor enforces the same fail-loudly device check as
+  `detect_key()` (see "Device handling" above). `detect_key()` is now a thin
+  wrapper over a throwaway session -- the inference math lives in one place.
 
 `detect_key()` transitively imports: `key_detection.py` (checkpoint
 loading, audio loading, orchestration), `chromanet.py` (`ChromaNet`,

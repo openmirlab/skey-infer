@@ -5,6 +5,7 @@ import torch
 
 from skey_infer.key_detection import (
     DEFAULT_CHECKPOINT_PATH,
+    KeySession,
     detect_key,
     infer_key,
     key_map,
@@ -139,6 +140,104 @@ def test_detect_key_explicit_unavailable_mps_raises(monkeypatch):
 
     with pytest.raises(RuntimeError, match="neither CUDA nor MPS is available"):
         detect_key(audio_path="irrelevant.wav", device="mps")
+
+
+def test_key_session_detects_without_reloading_across_calls(audio_path: str, monkeypatch):
+    """A loaded KeySession must reuse its components across calls -- the load functions may
+    run at most once, at load(), never again inside detect()."""
+    if not DEFAULT_CHECKPOINT_PATH.exists():
+        pytest.skip(f"Default checkpoint not found: {DEFAULT_CHECKPOINT_PATH}")
+
+    import skey_infer.key_detection as kd
+
+    load_calls = {"checkpoint": 0}
+    real_load_checkpoint = kd.load_checkpoint
+
+    def counting_load_checkpoint(*args, **kwargs):
+        load_calls["checkpoint"] += 1
+        return real_load_checkpoint(*args, **kwargs)
+
+    monkeypatch.setattr(kd, "load_checkpoint", counting_load_checkpoint)
+
+    session = KeySession(device="cpu").load()
+    assert load_calls["checkpoint"] == 1
+
+    first = session.detect(audio_path)
+    second = session.detect(audio_path)
+
+    assert load_calls["checkpoint"] == 1, "detect() must never reload the checkpoint"
+    assert first == EXPECTED_KEY_FOR_TEST_AUDIO
+    assert second == first
+
+
+def test_key_session_result_identical_to_one_shot_detect_key(audio_path: str):
+    """The session path and the throwaway-session one-shot path must agree exactly."""
+    if not DEFAULT_CHECKPOINT_PATH.exists():
+        pytest.skip(f"Default checkpoint not found: {DEFAULT_CHECKPOINT_PATH}")
+
+    with KeySession(device="cpu") as session:
+        session_result = session.detect(audio_path)
+    one_shot_result = detect_key(audio_path=audio_path, device="cpu")
+
+    assert one_shot_result == [session_result]
+
+
+def test_key_session_load_is_idempotent(monkeypatch):
+    """Calling load() twice must not reload the checkpoint."""
+    if not DEFAULT_CHECKPOINT_PATH.exists():
+        pytest.skip(f"Default checkpoint not found: {DEFAULT_CHECKPOINT_PATH}")
+
+    import skey_infer.key_detection as kd
+
+    load_calls = {"checkpoint": 0}
+    real_load_checkpoint = kd.load_checkpoint
+
+    def counting_load_checkpoint(*args, **kwargs):
+        load_calls["checkpoint"] += 1
+        return real_load_checkpoint(*args, **kwargs)
+
+    monkeypatch.setattr(kd, "load_checkpoint", counting_load_checkpoint)
+
+    session = KeySession(device="cpu")
+    session.load()
+    session.load()
+
+    assert load_calls["checkpoint"] == 1
+
+
+def test_key_session_release_drops_components_and_detect_raises(audio_path: str):
+    """After release(), detect() must fail loudly, not limp along on dropped state."""
+    if not DEFAULT_CHECKPOINT_PATH.exists():
+        pytest.skip(f"Default checkpoint not found: {DEFAULT_CHECKPOINT_PATH}")
+
+    session = KeySession(device="cpu").load()
+    assert session.loaded
+    session.release()
+    assert not session.loaded
+
+    with pytest.raises(RuntimeError, match="not loaded"):
+        session.detect(audio_path)
+
+
+def test_key_session_unloaded_detect_raises():
+    """A constructed-but-never-loaded session must refuse detect()."""
+    session = KeySession(device="cpu")
+
+    with pytest.raises(RuntimeError, match="not loaded"):
+        session.detect("irrelevant.wav")
+
+
+def test_key_session_explicit_unavailable_device_raises_at_construction(monkeypatch):
+    """The session goes through the same fail-loudly device check as detect_key(), at
+    construction -- a session can never exist on an unhonorable device."""
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
+
+    with pytest.raises(RuntimeError, match="neither CUDA nor MPS is available"):
+        KeySession(device="cuda")
+
+    with pytest.raises(RuntimeError, match="neither CUDA nor MPS is available"):
+        KeySession(device="mps")
 
 
 def test_detect_key_explicit_cpu_never_raises_from_the_device_check(monkeypatch):

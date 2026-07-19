@@ -1,5 +1,5 @@
-from .key_detection import detect_key
+from .key_detection import KeySession, detect_key
 
 __version__ = "0.1.0"
 
-__all__ = ["detect_key", "__version__"]
+__all__ = ["KeySession", "detect_key", "__version__"]

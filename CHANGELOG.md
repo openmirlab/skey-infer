@@ -6,7 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-## openmirlab adoption (2026-07-19, branch `chore/openmirlab-adoption`)
+## Load-once session API (2026-07-19, branch `chore/openmirlab-adoption`)
+
+### Added
+- `KeySession`: a load-once inference session for callers that keep a
+  process resident and detect keys repeatedly (the Phonon provider wrapper
+  is the motivating consumer). `KeySession(device=..., ckpt_path=...).load()`
+  loads the checkpoint and model components exactly once for the given
+  device; `detect(audio_path)` runs inference on the preloaded components;
+  `release()` drops the model references (reloadable via `load()`);
+  context-manager protocol supported. The constructor enforces the same
+  fail-loudly device-availability check as `detect_key()` (constitution
+  article 4b). Exported from the package root (`skey_infer.KeySession`).
+
+### Changed
+- `detect_key()` is now a thin wrapper that creates a throwaway `KeySession`
+  per call -- behavior, call order (device check -> checkpoint load ->
+  component load), results, and the CLI are all unchanged; the inference
+  math now lives in one place instead of two. Verified by the existing
+  suite plus new tests asserting session-vs-one-shot result identity and
+  that `detect()` never reloads the checkpoint (15 tests total, all green).
 
 Forked from [deezer/skey](https://github.com/deezer/skey) (zero commits in
 13+ months, no releases, not on PyPI, one unanswered issue since June 2025)
