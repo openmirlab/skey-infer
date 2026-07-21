@@ -69,6 +69,7 @@ dependencies = [
     # (see upstream commit 918b83d) -- floor, not an exact pin.
     "nnAudio>=0.3.3",
     "soundfile>=0.13.1",
+    "tomli>=2.0.1; python_version < '3.11'",
 ]
 
 [project.optional-dependencies]
@@ -93,6 +94,7 @@ path = "skey_infer/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["skey_infer"]
+force-include = { "skey_infer/config/checkpoints.toml" = "skey_infer/config/checkpoints.toml" }
 
 [tool.hatch.build.targets.sdist]
 include = [

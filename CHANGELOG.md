@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+- Added strict device resolution and terminal `KeySession` lifecycle status;
+  bundled checkpoint metadata now resolves through package TOML.
+
 ## Load-once session API (2026-07-19, branch `chore/openmirlab-adoption`)
 
 ### Added

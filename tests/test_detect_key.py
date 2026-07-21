@@ -129,7 +129,7 @@ def test_detect_key_explicit_unavailable_cuda_raises(monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
 
-    with pytest.raises(RuntimeError, match="neither CUDA nor MPS is available"):
+    with pytest.raises(RuntimeError, match="CUDA.*unavailable"):
         detect_key(audio_path="irrelevant.wav", device="cuda")
 
 
@@ -138,7 +138,7 @@ def test_detect_key_explicit_unavailable_mps_raises(monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
 
-    with pytest.raises(RuntimeError, match="neither CUDA nor MPS is available"):
+    with pytest.raises(RuntimeError, match="MPS.*unavailable"):
         detect_key(audio_path="irrelevant.wav", device="mps")
 
 
@@ -233,10 +233,10 @@ def test_key_session_explicit_unavailable_device_raises_at_construction(monkeypa
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
 
-    with pytest.raises(RuntimeError, match="neither CUDA nor MPS is available"):
+    with pytest.raises(RuntimeError, match="CUDA.*unavailable"):
         KeySession(device="cuda")
 
-    with pytest.raises(RuntimeError, match="neither CUDA nor MPS is available"):
+    with pytest.raises(RuntimeError, match="MPS.*unavailable"):
         KeySession(device="mps")
 
 
