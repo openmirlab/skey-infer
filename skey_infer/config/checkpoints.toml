@@ -1,0 +1,7 @@
+[models.skey]
+name = "skey.pt"
+source = "bundled package asset"
+provenance = "Deezer S-KEY"
+license = "see repository LICENSE and upstream model terms"
+integrity = "unavailable"
+cache_behavior = "bundled in installed package; no network download cache"

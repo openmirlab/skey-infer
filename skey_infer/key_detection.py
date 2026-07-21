@@ -12,10 +12,15 @@ from tqdm import tqdm
 
 from .chromanet import ChromaNet
 from .hcqt import VQT, CropCQT
+from .config import checkpoint_entry
 
 logging.basicConfig(level=logging.INFO)
 
-DEFAULT_CHECKPOINT_PATH = Path(__file__).parent / "models/skey.pt"
+DEFAULT_CHECKPOINT_PATH = Path(__file__).parent / "models" / checkpoint_entry()["name"]
+
+def default_checkpoint_path() -> Path:
+    """Resolve the bundled checkpoint filename from package TOML at runtime."""
+    return Path(__file__).parent / "models" / checkpoint_entry()["name"]
 
 key_map = {
     0: "A Major",
@@ -211,7 +216,7 @@ def load_checkpoint(checkpoint_path: str | Path | None = DEFAULT_CHECKPOINT_PATH
     return torch.load(checkpoint_path, map_location="cpu", weights_only=False)
 
 
-def _ensure_device_available(device: str) -> None:
+def _resolve_device(device: str | None) -> torch.device:
     """
     Validates that an explicitly requested device can actually be honored.
 
@@ -224,12 +229,22 @@ def _ensure_device_available(device: str) -> None:
             CPU -- a caller who asked for "cuda" and got "cpu" back with no error would have no
             way to know inference ran somewhere else than requested.
     """
-    if device != "cpu" and not torch.cuda.is_available() and not torch.backends.mps.is_available():
-        raise RuntimeError(
-            f"Requested device '{device}' but neither CUDA nor MPS is available on this "
-            "machine. Pass device='cpu' explicitly if that is what you want -- this function "
-            "no longer silently falls back to CPU."
-        )
+    if device is None:
+        return torch.device("cpu")
+    if device == "auto":
+        if torch.cuda.is_available(): return torch.device("cuda")
+        if torch.backends.mps.is_available(): return torch.device("mps")
+        return torch.device("cpu")
+    if device == "cpu": return torch.device("cpu")
+    if device == "mps":
+        if not torch.backends.mps.is_available(): raise RuntimeError("MPS was explicitly requested but is unavailable")
+        return torch.device("mps")
+    if not isinstance(device, str) or not device.startswith("cuda"): raise ValueError("device must be None, 'auto', 'cpu', 'cuda', 'cuda:N', or 'mps'")
+    suffix = device[4:]
+    if suffix and (not suffix.startswith(":") or not suffix[1:].isdigit()): raise ValueError("invalid CUDA device")
+    if not torch.cuda.is_available(): raise RuntimeError("CUDA was explicitly requested but is unavailable")
+    if suffix and int(suffix[1:]) >= torch.cuda.device_count(): raise RuntimeError("CUDA device index is unavailable")
+    return torch.device(device)
 
 
 class KeySession:
@@ -264,13 +279,16 @@ class KeySession:
                 the same fail-loudly device check detect_key() enforces, applied at
                 construction so a session can never exist on an unhonorable device.
         """
-        _ensure_device_available(device)
-        self.device = torch.device(device)
-        self.ckpt_path = ckpt_path if ckpt_path is not None else DEFAULT_CHECKPOINT_PATH
+        self.device = _resolve_device(device)
+        self.ckpt_path = ckpt_path if ckpt_path is not None else default_checkpoint_path()
         self.sr: int | None = None
         self._hcqt: VQT | None = None
         self._chromanet: ChromaNet | None = None
         self._crop_fn: CropCQT | None = None
+        self._state = "unloaded"
+
+    @property
+    def status(self): return self._state
 
     @property
     def loaded(self) -> bool:
@@ -285,10 +303,15 @@ class KeySession:
         Returns:
             KeySession: This session, so construction and loading chain in one expression.
         """
+        if self._state == "closed": raise RuntimeError("KeySession is closed")
         if not self.loaded:
-            ckpt = load_checkpoint(self.ckpt_path)
-            self.sr = ckpt["audio"]["sr"]
-            self._hcqt, self._chromanet, self._crop_fn = load_model_components(ckpt, self.device)
+            try:
+                ckpt = load_checkpoint(self.ckpt_path)
+                self.sr = ckpt["audio"]["sr"]
+                self._hcqt, self._chromanet, self._crop_fn = load_model_components(ckpt, self.device)
+                self._state = "ready"
+            except Exception:
+                self._state = "failed"; raise
         return self
 
     def detect(self, audio_path: str) -> str:
@@ -307,6 +330,7 @@ class KeySession:
             RuntimeError: The session is not loaded (load() never called, or release()
                 already dropped the components).
         """
+        if self._state == "closed": raise RuntimeError("KeySession is closed")
         if not self.loaded:
             raise RuntimeError("KeySession is not loaded: call load() before detect().")
         return infer_key(
@@ -325,19 +349,27 @@ class KeySession:
         self._hcqt = None
         self._chromanet = None
         self._crop_fn = None
+        if self._state != "closed": self._state = "released"
+
+    def close(self):
+        if self._state != "closed": self.release(); self._state = "closed"
+
+    def cache_info(self):
+        path = Path(self.ckpt_path)
+        return {"path": str(path), "exists": path.exists(), "bundled": path == DEFAULT_CHECKPOINT_PATH, "cached": False}
 
     def __enter__(self) -> "KeySession":
         return self.load()
 
     def __exit__(self, *exc_info: object) -> None:
-        self.release()
+        self.close()
 
 
 def detect_key(
     audio_path: str,
     extension: str = "wav",
     device: str = "cpu",
-    ckpt_path: str | Path = DEFAULT_CHECKPOINT_PATH,
+    ckpt_path: str | Path | None = DEFAULT_CHECKPOINT_PATH,
     cli: bool = False,
 ) -> list[str] | None:
     """
