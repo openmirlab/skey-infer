@@ -6,13 +6,14 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Tuple
 
 import numpy as np
+import soundfile as sf
 import torch
 import torchaudio
 from tqdm import tqdm
 
 from .chromanet import ChromaNet
-from .hcqt import VQT, CropCQT
 from .config import checkpoint_entry
+from .hcqt import VQT, CropCQT
 
 logging.basicConfig(level=logging.INFO)
 
@@ -83,7 +84,23 @@ def load_audio(song_path: str, sr: float, mono: bool = True, normalize: bool = T
         raise FileNotFoundError(f"File {song_path} not found.")
 
     try:
-        waveform, waveform_sr = torchaudio.load(song_path, backend="soundfile")
+        # Loads via soundfile directly rather than torchaudio.load(backend="soundfile"):
+        # torchaudio>=2.11 routes that call through torchcodec instead of libsndfile (see
+        # this repo's own pyproject.toml history/CHANGELOG for the measured break), so this
+        # package now owns the decode step itself instead of depending on torchaudio's
+        # backend dispatch. This reproduces torchaudio's own soundfile backend exactly for
+        # the arguments this call always used (normalize=True, channels_first=True):
+        # torchaudio's soundfile_backend.load() forces dtype="float32" whenever
+        # normalize=True (see torchaudio/_backend/soundfile_backend.py), which is exactly
+        # what `soundfile.read(..., dtype="float32", always_2d=True)` returns here -- so the
+        # two are bit-identical, not merely close (proven in
+        # tests/test_loader_parity.py::test_load_audio_matches_golden_fixture).
+        data, waveform_sr = sf.read(song_path, dtype="float32", always_2d=True)
+        # soundfile returns [time, channel]; torchaudio's convention (channels_first=True,
+        # its default and the only mode this project ever used) is [channel, time].
+        waveform = torch.from_numpy(data).t()
+    except FileNotFoundError:
+        raise
     except Exception as e:
         logging.error(f"Failed to load {song_path}: {e}")
         raise ValueError(f"Could not load audio file {song_path}: {e}")

@@ -48,16 +48,17 @@ classifiers = [
 requires-python = ">=3.10"
 dependencies = [
     "torch>=2.7.0",
-    # Reproduced directly (uv resolving torchaudio unbounded picked 2.11.0): with
-    # torchaudio==2.11.0, torchaudio.load(path, backend="soundfile") -- what
-    # skey_infer/key_detection.py's load_audio() calls -- raises "TorchCodec is required for
-    # load_with_torchcodec" instead of loading via soundfile; torchaudio==2.7.0 (matching
-    # torch==2.7.0) loads correctly. The exact version where this broke, between 2.7 and
-    # 2.11, was not bisected -- capped at the newest version actually verified working
-    # (constitution article 3: a ceiling requires a written justification, not a vibe).
-    # Raising this cap requires either re-verifying load_audio() against the new version or
-    # migrating it to torchaudio's current loading API.
-    "torchaudio>=2.7.0,<2.8",
+    # Ceiling removed 2026-09-14 (phonon-readiness fix): load_audio() previously called
+    # torchaudio.load(path, backend="soundfile"), which torchaudio>=2.11 routes through
+    # torchcodec instead of libsndfile, raising "TorchCodec is required for
+    # load_with_torchcodec". load_audio() now decodes via `soundfile` directly (see its
+    # docstring/comments in skey_infer/key_detection.py) and reproduces torchaudio's own
+    # soundfile-backend output bit-for-bit (golden-fixture-proven,
+    # tests/test_detect_key.py::test_load_audio_matches_golden_fixture). torchaudio is kept
+    # only as a floor for torchaudio.transforms.Resample, which never touched the broken
+    # backend-dispatch path and is verified working on torchaudio 2.13 by the same test
+    # suite (constitution article 3: floors, not ceilings).
+    "torchaudio>=2.7.0",
     # numpy>=2.3 requires Python>=3.11 and numpy>=2.5 requires Python>=3.12 (constitution
     # article 3's numpy/Python-floor trap); 2.2.x is the newest 2.x line that still supports
     # this repo's Python 3.10 floor, matching upstream's own "~2.2.0" intent without the
