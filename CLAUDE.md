@@ -58,7 +58,8 @@ name, not the package name.
 
 `skey_infer/key_detection.py`'s `detect_key(..., device=...)` used to
 silently downgrade an unavailable explicit device to CPU with only a log
-warning:
+warning (this is real pre-fix upstream code, verbatim from before commit
+`e81beb5`'s openmirlab adoption -- not a paraphrase):
 
 ```python
 if device != "cpu" and not torch.cuda.is_available() and not torch.backends.mps.is_available():
@@ -71,6 +72,16 @@ honored or the call fails loudly, never silently substituted) -- a caller
 requesting `device="cuda"` on a CPU-only machine got CPU inference back
 with no error, only a log line easy to miss. It now raises `RuntimeError`
 instead of downgrading. See the function's own docstring `Raises` section.
+
+**MPS removed entirely (org decision 2026-09-14, org canon art. 4b).**
+Apple MLX/MPS backends are permanently out of scope for this project.
+`skey_infer.key_detection._resolve_device` rejects `"mps"`
+(and `"mps:N"`) with `ValueError` unconditionally -- it never consults
+`torch.backends.mps.is_available()` to decide this, so the rejection is
+identical whether or not MPS is actually available on the machine.
+Supported device vocabulary is now `"cpu"`, `"cuda"`, `"cuda:N"`, and
+`"auto"` (cuda-else-cpu, never mps). This mirrors the sibling `mt3-infer`
+repo's `get_device()` contract.
 
 `device`'s own default remains the literal string `"cpu"` (not `None`), so
 there is no "unset" sentinel distinct from "explicitly cpu" at this layer

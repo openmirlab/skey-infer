@@ -49,7 +49,6 @@ def test_cache_info_bundled_custom_and_toml_runtime_resolution(monkeypatch, tmp_
 
 def test_auto_cpu_cuda_index_and_invalid_index(monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
-    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
     assert kd._resolve_device("auto") == torch.device("cpu")
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     monkeypatch.setattr(torch.cuda, "device_count", lambda: 2)

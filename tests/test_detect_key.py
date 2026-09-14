@@ -127,18 +127,17 @@ def test_detect_key_explicit_unavailable_cuda_raises(monkeypatch):
     """An explicit device request that isn't actually available must raise, never silently
     fall back to CPU (openmirlab constitution article 4b -- the real bug this repo fixes)."""
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
-    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
 
     with pytest.raises(RuntimeError, match="CUDA.*unavailable"):
         detect_key(audio_path="irrelevant.wav", device="cuda")
 
 
-def test_detect_key_explicit_unavailable_mps_raises(monkeypatch):
-    """Same guarantee for an explicit 'mps' request."""
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
-    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
+def test_detect_key_explicit_mps_rejected_even_when_available(monkeypatch):
+    """mps is permanently out of scope (org canon art. 4b) -- rejected unconditionally, even
+    when torch reports mps as available on this machine."""
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
 
-    with pytest.raises(RuntimeError, match="MPS.*unavailable"):
+    with pytest.raises(ValueError, match="mps"):
         detect_key(audio_path="irrelevant.wav", device="mps")
 
 
@@ -231,12 +230,17 @@ def test_key_session_explicit_unavailable_device_raises_at_construction(monkeypa
     """The session goes through the same fail-loudly device check as detect_key(), at
     construction -- a session can never exist on an unhonorable device."""
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
-    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
 
     with pytest.raises(RuntimeError, match="CUDA.*unavailable"):
         KeySession(device="cuda")
 
-    with pytest.raises(RuntimeError, match="MPS.*unavailable"):
+
+def test_key_session_mps_rejected_even_when_available(monkeypatch):
+    """mps is permanently out of scope (org canon art. 4b) -- rejected unconditionally at
+    construction, even when torch reports mps as available on this machine."""
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
+
+    with pytest.raises(ValueError, match="mps"):
         KeySession(device="mps")
 
 

@@ -30,13 +30,18 @@ and pre-trained weights are otherwise unchanged from the original release.
 
 ### The device-selection bug this repo fixes
 
-Upstream's `detect_key(..., device="cuda")` on a machine without CUDA (or
-`device="mps"` without MPS) logged a warning and silently ran on CPU instead
--- a caller who explicitly asked for GPU inference had no way to know it
-never happened. `skey_infer.key_detection.detect_key` now raises
-`RuntimeError` instead: an explicit device request that cannot be honored
-fails loudly, never silently substitutes `cpu`. Passing `device="cpu"`
-(the function's own default) is unaffected.
+Upstream's `detect_key(..., device="cuda")` on a machine without CUDA logged
+a warning and silently ran on CPU instead -- a caller who explicitly asked
+for GPU inference had no way to know it never happened.
+`skey_infer.key_detection.detect_key` now raises `RuntimeError` instead: an
+explicit device request that cannot be honored fails loudly, never silently
+substitutes `cpu`. Passing `device="cpu"` (the function's own default) is
+unaffected.
+
+Supported devices are `"cpu"`, `"cuda"`, `"cuda:N"`, and `"auto"` (picks
+CUDA if available, else CPU). `"mps"` is not supported: Apple MLX/MPS
+backends are permanently out of scope for this project (org decision
+2026-09-14, org canon art. 4b) and `device="mps"` raises `ValueError`.
 
 ---
 
@@ -76,7 +81,7 @@ If you use this package in your research, please cite the original paper
   trained without key labels, a different paradigm from supervised key-CNN approaches
 - Simple CLI and Python API
 - Reads any format `soundfile`/`libsndfile` supports (`.wav`, `.mp3`, ...)
-- CPU, CUDA, and MPS support
+- CPU and CUDA support (`"cpu"`, `"cuda"`, `"cuda:N"`, `"auto"`); MPS is not supported (org canon art. 4b)
 
 ---
 
@@ -189,9 +194,11 @@ detect_key(audio_path="song.wav", ckpt_path="path/to/custom.pt", device="cpu")
 - `audio_path` (str): path to an audio file or a directory of audio files
 - `extension` (str, optional): file extension to glob for when `audio_path`
   is a directory (default: `"wav"`)
-- `device` (str, optional): `"cpu"` (default), `"cuda"`, or `"mps"`. An
-  explicit `"cuda"`/`"mps"` request on a machine where that backend is
-  unavailable raises `RuntimeError` -- it never silently falls back to CPU.
+- `device` (str, optional): `"cpu"` (default), `"cuda"`, `"cuda:N"`, or
+  `"auto"`. An explicit `"cuda"`/`"cuda:N"` request on a machine where CUDA
+  is unavailable raises `RuntimeError` -- it never silently falls back to
+  CPU. `"mps"` is not supported and raises `ValueError` (org canon art. 4b);
+  it is rejected unconditionally, whether or not MPS is actually available.
 - `ckpt_path` (str | Path, optional): path to a `.pt` checkpoint. Defaults
   to the bundled `skey_infer/models/skey.pt`.
 - `cli` (bool, optional): if `True`, prints results instead of returning them.

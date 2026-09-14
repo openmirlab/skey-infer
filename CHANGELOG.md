@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+- **Removed** (breaking): MPS device support (org decision 2026-09-14, org
+  canon art. 4b). Apple MLX/MPS backends are permanently out of scope for
+  this project. `device="mps"` (and `"mps:N"`) now raises `ValueError`
+  unconditionally instead of being resolved or validated against actual
+  MPS availability; `"auto"` never selects `mps`. Supported device
+  vocabulary is now `"cpu"`, `"cuda"`, `"cuda:N"`, and `"auto"`. Mirrors
+  the sibling `mt3-infer` repo's device contract. No released version of
+  `skey-infer` has ever shipped to PyPI, so this cannot break a published
+  consumer of this package by version pin; it can still break any
+  in-tree/vendored caller that explicitly passed `device="mps"`.
 - **Fixed**: `load_audio()` now decodes via `soundfile` directly instead of
   `torchaudio.load(path, backend="soundfile")`, which silently breaks on
   `torchaudio>=2.11` (routes through `torchcodec`, raising `ImportError:

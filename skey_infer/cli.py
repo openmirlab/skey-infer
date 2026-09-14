@@ -14,7 +14,7 @@ def main():
         help="Path to model checkpoint (.pt). Loads default if not provided.",
     )
     parser.add_argument("--ext", default="wav", help="Audio file extension (default: wav) if audio_dir is a directory")
-    parser.add_argument("--device", default="cpu", help="Computation device (e.g., 'cpu', 'cuda', 'mps')")
+    parser.add_argument("--device", default="cpu", help="Computation device (e.g., 'cpu', 'cuda', 'cuda:N', 'auto')")
     args = parser.parse_args()
 
     ckpt_path = args.checkpoint

@@ -238,25 +238,31 @@ def _resolve_device(device: str | None) -> torch.device:
     Validates that an explicitly requested device can actually be honored.
 
     Args:
-        device (str): Requested device string ("cpu", "cuda", or "mps").
+        device (str): Requested device string ("cpu", "cuda", "cuda:N", or "auto").
 
     Raises:
-        RuntimeError: `device` is not "cpu" but neither CUDA nor MPS is available. An explicit
-            device request that cannot be honored fails loudly instead of silently running on
-            CPU -- a caller who asked for "cuda" and got "cpu" back with no error would have no
-            way to know inference ran somewhere else than requested.
+        ValueError: `device` is "mps" (or any "mps:N" variant). Apple MLX/MPS backends are
+            permanently out of scope for skey-infer (org canon art. 4b) -- this check is
+            unconditional and never consults `torch.backends.mps.is_available()`, so it fires
+            the same way whether or not MPS is actually available on this machine.
+        RuntimeError: `device` is not "cpu" but CUDA is not available. An explicit device
+            request that cannot be honored fails loudly instead of silently running on CPU --
+            a caller who asked for "cuda" and got "cpu" back with no error would have no way
+            to know inference ran somewhere else than requested.
     """
+    if device is not None and (device == "mps" or device.startswith("mps:")):
+        raise ValueError(
+            "Device 'mps' is not supported by skey-infer. Apple MLX/MPS backends are "
+            "permanently out of scope for this project (org canon art. 4b). Supported "
+            "devices: 'cuda', 'cuda:N', 'cpu', or 'auto'."
+        )
     if device is None:
         return torch.device("cpu")
     if device == "auto":
         if torch.cuda.is_available(): return torch.device("cuda")
-        if torch.backends.mps.is_available(): return torch.device("mps")
         return torch.device("cpu")
     if device == "cpu": return torch.device("cpu")
-    if device == "mps":
-        if not torch.backends.mps.is_available(): raise RuntimeError("MPS was explicitly requested but is unavailable")
-        return torch.device("mps")
-    if not isinstance(device, str) or not device.startswith("cuda"): raise ValueError("device must be None, 'auto', 'cpu', 'cuda', 'cuda:N', or 'mps'")
+    if not isinstance(device, str) or not device.startswith("cuda"): raise ValueError("device must be None, 'auto', 'cpu', 'cuda', or 'cuda:N'")
     suffix = device[4:]
     if suffix and (not suffix.startswith(":") or not suffix[1:].isdigit()): raise ValueError("invalid CUDA device")
     if not torch.cuda.is_available(): raise RuntimeError("CUDA was explicitly requested but is unavailable")
@@ -286,15 +292,16 @@ class KeySession:
     def __init__(self, device: str = "cpu", ckpt_path: str | Path | None = DEFAULT_CHECKPOINT_PATH):
         """
         Args:
-            device (str, optional): Device to perform inference on ("cpu", "cuda", or "mps").
-                Defaults to "cpu".
+            device (str, optional): Device to perform inference on ("cpu", "cuda", "cuda:N",
+                or "auto"). Defaults to "cpu". "mps" is rejected (org canon art. 4b).
             ckpt_path (str | Path | None, optional): Path to the model checkpoint file.
                 None selects the bundled default checkpoint.
 
         Raises:
-            RuntimeError: `device` is not "cpu" but neither CUDA nor MPS is available --
-                the same fail-loudly device check detect_key() enforces, applied at
-                construction so a session can never exist on an unhonorable device.
+            ValueError: `device` is "mps" (permanently unsupported) or otherwise invalid.
+            RuntimeError: `device` is not "cpu" but CUDA is not available -- the same
+                fail-loudly device check detect_key() enforces, applied at construction so
+                a session can never exist on an unhonorable device.
         """
         self.device = _resolve_device(device)
         self.ckpt_path = ckpt_path if ckpt_path is not None else default_checkpoint_path()
@@ -400,17 +407,18 @@ def detect_key(
         ckpt_path (str): Path to the model checkpoint file.
         audio_path (str): Path to the audio file or directory containing audio files.
         extension (str, optional): File extension of audio files to process. No need to pass this argument when audio_path is a single audio file. Defaults to "wav".
-        device (str, optional): Device to perform inference on ("cpu", "cuda", or "mps"). Defaults to "cpu".
+        device (str, optional): Device to perform inference on ("cpu", "cuda", "cuda:N", or "auto"). Defaults to "cpu". "mps" is rejected (org canon art. 4b).
         cli (bool, optional): If True, prints results to console. If False, returns results. Defaults to False.
 
     Returns:
         list[str] | None: List of predicted keys for the audio files. Returns None if no audio files are found.
 
     Raises:
-        RuntimeError: `device` is not "cpu" but neither CUDA nor MPS is available. An explicit
-            device request that cannot be honored fails loudly instead of silently running on
-            CPU -- a caller who asked for "cuda" and got "cpu" back with no error would have no
-            way to know inference ran somewhere else than requested.
+        ValueError: `device` is "mps" (permanently unsupported) or otherwise invalid.
+        RuntimeError: `device` is not "cpu" but CUDA is not available. An explicit device
+            request that cannot be honored fails loudly instead of silently running on CPU --
+            a caller who asked for "cuda" and got "cpu" back with no error would have no way
+            to know inference ran somewhere else than requested.
     """
     session = KeySession(device=device, ckpt_path=ckpt_path).load()
 

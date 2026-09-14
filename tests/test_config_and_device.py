@@ -70,13 +70,29 @@ def test_resolve_device_cuda_no_index_when_available(monkeypatch):
     assert kd._resolve_device("cuda") == torch.device("cuda")
 
 
-def test_resolve_device_auto_prefers_cuda_then_mps_then_cpu(monkeypatch):
+def test_resolve_device_auto_prefers_cuda_then_cpu(monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     assert kd._resolve_device("auto") == torch.device("cuda")
 
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
-    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
-    assert kd._resolve_device("auto") == torch.device("mps")
-
-    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
     assert kd._resolve_device("auto") == torch.device("cpu")
+
+
+def test_resolve_device_auto_never_resolves_to_mps_even_if_available(monkeypatch):
+    """Org canon art. 4b: 'auto' must never select mps, even when mps reports available."""
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
+    assert kd._resolve_device("auto") == torch.device("cpu")
+
+
+def test_resolve_device_mps_rejected_even_when_available(monkeypatch):
+    """mps is permanently out of scope (org canon art. 4b) -- rejected regardless of
+    whether torch reports it as available on this machine."""
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
+    with pytest.raises(ValueError, match="mps"):
+        kd._resolve_device("mps")
+
+
+def test_resolve_device_mps_rejected_when_unavailable():
+    with pytest.raises(ValueError, match="mps"):
+        kd._resolve_device("mps")
