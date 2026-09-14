@@ -103,6 +103,59 @@ Code and weights ship under the single MIT `LICENSE` -- no license split
 (verified by reading `LICENSE` and upstream's `README.md` directly; neither
 states one, unlike madmom's separate BSD-code/CC-BY-NC-SA-weights split).
 
+## Audio loading -- soundfile directly, torchaudio kept as a floor only
+
+`skey_infer/key_detection.py`'s `load_audio()` used to call
+`torchaudio.load(song_path, backend="soundfile")`. On `torchaudio>=2.11`
+that call routes through `torchcodec` instead of `libsndfile` and raises
+`ImportError: TorchCodec is required for load_with_torchcodec` unless
+`torchcodec` is also installed -- this was the reason `pyproject.toml`
+capped `torchaudio<2.8`, which in turn blocked this package from joining a
+shared venv pinned to a newer torch/torchaudio (phonon-readiness audit,
+2026-09-14).
+
+Fixed (2026-09-14, branch `fix/phonon-readiness`) by decoding via
+`soundfile.read(song_path, dtype="float32", always_2d=True)` directly, then
+`torch.from_numpy(data).t()` to get `[channel, time]`. This reproduces
+`torchaudio`'s own `soundfile` backend bit-for-bit for the arguments this
+call always used (`normalize=True` forces `dtype="float32"` in
+`torchaudio._backend.soundfile_backend.load()` regardless of the source
+file's native subtype -- read that module directly before touching this
+again, its docstring/mapping tables are the ground truth this port relies
+on). `torchaudio` is still imported and still a real dependency --
+`torchaudio.transforms.Resample` is unchanged and untouched by the
+backend-dispatch break -- so `pyproject.toml` now declares `torchaudio` as
+a **floor only** (`torchaudio>=2.7.0`, no upper bound).
+
+**Proof, not assumption**: `tools/generate_loader_fixtures.py` records
+golden `load_audio()` output arrays under the pre-migration code running on
+`torch==2.7.1`/`torchaudio==2.7.1` (synthetic fixtures under
+`tests/fixtures/` -- resample+downmix, no-resample, pure silence, low-
+amplitude noise -- plus the real committed `nocturne_*.mp3` test track).
+`tests/test_loader_parity.py` asserts the new `soundfile`-direct
+`load_audio()` reproduces every one of those arrays via `np.array_equal`
+(bit-identical, not tolerance-close) -- verified passing both under this
+repo's normal `torch==2.7.1` dev env AND in a fresh env resolving
+`torch==2.13.0`/`torchaudio==2.11.0` (the newest `torchaudio` published on
+PyPI as of this fix -- `torchaudio` itself has not published a `2.13.0`
+build; see the fresh-env verification commands below). The regression test
+was validated by temporarily reintroducing a loader bug (dropping the
+`.t()` transpose) and confirming `test_loader_parity.py` fails loudly
+before being reverted.
+
+Verify with:
+
+```bash
+uv run --with torch==2.13.0 --with torchaudio==2.11.0 \
+    --extra-index-url https://download.pytorch.org/whl/cpu \
+    --index-strategy unsafe-best-match \
+    pytest tests/ -v
+```
+
+(A plain `pytest tests/` against this repo's own `uv.lock` continues to
+exercise `torch==2.7.1`/`torchaudio==2.7.1`, the original pins -- both are
+green.)
+
 ## Entry points
 
 - CLI: `skey_infer/cli.py` (`skey-infer` console script) -> `detect_key()`

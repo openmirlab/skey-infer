@@ -75,7 +75,7 @@ If you use this package in your research, please cite the original paper
 - Self-supervised ChromaNet architecture (harmonic VQT front-end, ConvNeXt blocks) --
   trained without key labels, a different paradigm from supervised key-CNN approaches
 - Simple CLI and Python API
-- Reads any format `torchaudio`/`soundfile` supports (`.wav`, `.mp3`, ...)
+- Reads any format `soundfile`/`libsndfile` supports (`.wav`, `.mp3`, ...)
 - CPU, CUDA, and MPS support
 
 ---
@@ -115,6 +115,30 @@ ship under the same single MIT `LICENSE` -- there is no separate,
 more-restrictive weights license the way madmom's CC-BY-NC-SA-4.0 weights
 differ from its BSD-2-Clause code; verified by reading the upstream
 `LICENSE` and `README.md` directly (neither states a split).
+
+### Audio loading: `soundfile` directly, `torchaudio` as a floor only
+
+Audio decoding goes through `soundfile` (libsndfile) directly, not through
+`torchaudio.load()`. This means `skey-infer` declares `torch`/`torchaudio`
+as **floors, not ceilings** -- it can run against any `torch`/`torchaudio`
+release, including builds far newer than what this package was originally
+tested against (`torchaudio` is still used, but only for
+`torchaudio.transforms.Resample`, a pure-tensor op unrelated to file
+decoding).
+
+This was a real fix, not a preference: `torchaudio.load(path,
+backend="soundfile")` -- what this package used to call -- silently
+changes behavior on `torchaudio>=2.11`, routing through `torchcodec`
+instead of `libsndfile` and raising `ImportError: TorchCodec is required
+for load_with_torchcodec` unless `torchcodec` is also installed. Loading
+via `soundfile` directly removes that dependency on `torchaudio`'s internal
+backend dispatch entirely. The new decode path is verified bit-identical
+to the old `torchaudio.load(backend="soundfile")` output via golden
+fixtures recorded before the change (`tests/test_loader_parity.py`,
+`tools/generate_loader_fixtures.py`), and the full suite passes against
+both `torch==2.7.1`/`torchaudio==2.7.1` (this package's original pins) and
+`torch==2.13.0`/`torchaudio==2.11.0` (the newest `torchaudio` published on
+PyPI at time of writing).
 
 ---
 

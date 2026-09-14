@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+- **Fixed**: `load_audio()` now decodes via `soundfile` directly instead of
+  `torchaudio.load(path, backend="soundfile")`, which silently breaks on
+  `torchaudio>=2.11` (routes through `torchcodec`, raising `ImportError:
+  TorchCodec is required for load_with_torchcodec`). `torchaudio` is now
+  declared as a floor only (`torchaudio>=2.7.0`, ceiling removed) -- it is
+  still used for `torchaudio.transforms.Resample`, unaffected by the
+  backend-dispatch break. Verified bit-identical to the pre-fix output via
+  golden fixtures (`tests/test_loader_parity.py`,
+  `tools/generate_loader_fixtures.py`) and the full suite passing under
+  both `torch==2.7.1`/`torchaudio==2.7.1` (original pins) and
+  `torch==2.13.0`/`torchaudio==2.11.0` (newest `torchaudio` on PyPI).
+  Downstream consumers (e.g. the phonon `skey-infer` provider) pinned to
+  `torchaudio<2.8` solely because of this bug can drop that pin.
+- Strengthened test coverage flagged thin by the phonon-readiness audit:
+  checkpoint-config parsing/malformed-TOML errors, device-resolution edge
+  cases (`auto`/`cuda:N`/invalid strings), and loader parity
+  (`tests/test_config_and_device.py`, `tests/test_loader_parity.py`).
 - Added strict device resolution and terminal `KeySession` lifecycle status;
   bundled checkpoint metadata now resolves through package TOML.
 
