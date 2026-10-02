@@ -91,7 +91,7 @@ Repository = "https://github.com/openmirlab/skey-infer"
 skey-infer = "skey_infer.cli:main"
 
 [tool.hatch.version]
-path = "skey_infer/__init__.py"
+path = "skey_infer/__about__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["skey_infer"]
@@ -100,11 +100,13 @@ force-include = { "skey_infer/config/checkpoints.toml" = "skey_infer/config/chec
 [tool.hatch.build.targets.sdist]
 include = [
     "skey_infer/**/*.py",
+    "skey_infer/config/checkpoints.toml",
     "skey_infer/models/skey.pt",
     "/README.md",
     "/LICENSE",
     "/CHANGELOG.md",
     "/pyproject.toml",
+    "/tools/verify_distribution.py",
 ]
 
 [tool.pytest.ini_options]

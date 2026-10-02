@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+- Fix wheel-from-sdist packaging so all runtime modules and checkpoint metadata
+  are installed. Add installed-wheel API/resource checks and CI for every
+  declared Python version; single-source the unchanged version in `__about__.py`.
+
 - **Removed** (breaking): MPS device support (org decision 2026-09-14, org
   canon art. 4b). Apple MLX/MPS backends are permanently out of scope for
   this project. `device="mps"` (and `"mps:N"`) now raises `ValueError`

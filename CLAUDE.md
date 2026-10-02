@@ -209,7 +209,22 @@ inventing strict typing rules upstream never opted into.
 
 ## Versioning
 
-The package version is single-sourced from `skey_infer.__version__` in
-`skey_infer/__init__.py` (`[tool.hatch.version] path = ...` in
+The package version is single-sourced from `skey_infer/__about__.py`;
+`skey_infer.__version__` re-exports it (`[tool.hatch.version] path = ...` in
 `pyproject.toml` reads it at build time). Don't add a second, hand-edited
 version field to `pyproject.toml`.
+
+## Distribution gate (2026-10-02)
+
+The sdist must retain every runtime Python module and `config/checkpoints.toml`.
+Use `uv build` (sdist first, then wheel from that sdist), install its wheel in an
+isolated environment, and run `python -I tools/verify_distribution.py` before
+`python -I -m pytest tests -q -ra --import-mode=importlib`. The smoke tool rejects an
+editable checkout import, verifies the installed version/resources, and touches
+the public session without downloading weights. CI selects each declared Python
+version explicitly and runs the full offline suite against the installed wheel.
+
+Numerical implementations are unchanged by the distribution repair. The existing
+model-output verification scope above still applies; a successful build does not
+stand in for upstream numerical parity. Runtime version and Hatch version now
+share `__about__.py`.
