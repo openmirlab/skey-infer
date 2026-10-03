@@ -249,6 +249,23 @@ in the repo.
 
 ---
 
+
+### Built-distribution verification
+
+CI tests every declared Python version using an installed wheel built from the
+sdist. It checks the public API and runtime checkpoint configuration outside an
+editable checkout before running the full offline suite. The package version
+is single-sourced in `skey_infer/__about__.py`.
+
+```bash
+uv build
+# Run in a clean environment with the runtime dependencies available:
+python -m pip install dist/*.whl
+python -I tools/verify_distribution.py
+```
+
+The distribution smoke check rejects imports resolved from this source checkout.
+
 ## License
 
 **MIT License** -- Copyright (c) 2019-present, Deezer SA (original research
