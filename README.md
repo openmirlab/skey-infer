@@ -103,7 +103,7 @@ directly and plugging in your own dataloader and training loop.
 `skey-infer` does **not** download its weights at runtime. The pre-trained
 checkpoint (`skey_infer/models/skey.pt`, a single ~750KB file) is committed
 directly to this git repository and shipped inside the built wheel/sdist, so
-inference runs fully offline immediately after `pip install skey-infer`,
+inference runs fully offline after installation from this repository,
 with no first-run download step.
 
 This is a deliberate, documented exception to the org's default weights
@@ -149,10 +149,13 @@ PyPI at time of writing).
 
 ## Install
 
+`skey-infer` is not published on PyPI. With access to this repository,
+install from a clone:
+
 ```bash
-pip install skey-infer
-# or
-uv add skey-infer
+git clone https://github.com/openmirlab/skey-infer.git
+cd skey-infer
+python -m pip install .
 ```
 
 ## Quick Start
