@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+- Add a source-installed native ESM S-KEY browser entry with caller-owned ONNX
+  Runtime, SHA256-verified pinned graph loading, lifecycle guards, TypeScript
+  declarations and offline JavaScript tests. No wrapper npm publication required.
+
 - Add a staged, verified full-pipeline ONNX export tool and optional tool extras.
   Compare fresh unpatched PyTorch on retained 10s/30s music excerpts with the
   unchanged `1e-4` probability/equal-key gate; preserve failing pure-tone chords
