@@ -253,6 +253,46 @@ in the repo.
 ---
 
 
+### Verified ONNX export (source tool)
+
+From a complete source checkout, install the optional tool
+extras and export the full audio-to-key graph:
+
+```bash
+uv run --extra onnx python tools/export_onnx.py /tmp/skey.onnx > /tmp/skey-verification.json
+uv run --extra onnx --extra dev pytest tests/test_onnx_export.py -q
+# Additional inputs add verification gates; they never replace the baselines:
+uv run --extra onnx python tools/export_onnx.py /tmp/skey.onnx path/to/music.wav
+```
+
+Input `audio` is mono float32 `[1, samples]` at 22050 Hz with dynamic length;
+output `probs` is float32 `[1, 24]` softmax in `key_map` order. Export uses
+opset 17 and the legacy exporter (`dynamo=False`). Only the export copy rewrites
+14 non-affine layer norms and replaces the post-octave adaptive pool with a time
+mean; the reference loads fresh, unpatched components.
+
+Acceptance requires equal argmax and maximum absolute probability difference
+at most `1e-4` on the first 10 and 30 seconds of the existing tracked Nocturne
+fixture, decoded through `load_audio()`. Every additional supplied file must
+also pass. The output is staged and replaced only after all comparisons pass;
+failure preserves an existing destination. JSON stdout records source/checkpoint
+identity, decoder/tool versions, fixture source and decoded sample hashes,
+comparisons and the accepted artifact hash.
+
+This is **music-fixture acceptance, not universal numerical equivalence**.
+Pure-tone chords expose VQT lowpass floating-point accumulation differences
+between PyTorch and ONNX Runtime; retained generated 4/8/13-second chords exceed
+the same `1e-4` gate and are tested as real refusal cases. The exporter does not
+change frontend arithmetic, relax the gate, or skip a failing additional input.
+
+The exporter and its required MP3 are source-checkout-only, excluded from wheel/sdist and from
+the published ONNX artifact. It was introduced by upstream commit
+`214758b9178f26abe7c5212d3122f8412d8cd2e3`; upstream provides no recording-specific
+rights/performer attribution. Existing test use does not establish a new audio
+redistribution license. The exporter verifies its pinned source hash and refuses
+to run when the baseline is unavailable. `onnx`/`onnxruntime` remain optional
+tool dependencies, outside the runtime install.
+
 ### Built-distribution verification
 
 CI tests every declared Python version using an installed wheel built from the

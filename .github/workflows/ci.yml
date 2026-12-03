@@ -28,3 +28,18 @@ jobs:
       - name: Run full offline suite against installed wheel
         working-directory: ${{ runner.temp }}
         run: python -m pytest "$GITHUB_WORKSPACE/tests" -q -ra --import-mode=importlib
+
+  onnx:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+      - name: Install verified CPU export environment
+        run: |
+          uv pip install --system --index-url https://download.pytorch.org/whl/cpu torch==2.7.1 torchaudio==2.7.1
+          uv pip install --system -e ".[dev]" onnx==1.19.1 onnxruntime==1.23.2
+      - name: Verify music parity and actual pure-tone refusal
+        run: python -m pytest tests/test_onnx_export.py -q
