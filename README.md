@@ -253,6 +253,16 @@ in the repo.
 ---
 
 
+### JavaScript browser entry (source install)
+
+Use [`js/README.md`](js/README.md) for the no-build, native ESM installation and
+relative-import example. Copy `js/` into your application and supply its
+`onnxruntime-web` namespace; no wrapper npm package or Python runtime is required.
+The first analysis verifies a commit-pinned Hugging Face graph's SHA256 before
+loading it. The host supplies mono float32 PCM at 22050 Hz; VQT stays inside the
+graph. The entry exposes key probabilities, native key index/label, sharp tonic,
+mode and winning probability. It reuses a session and supports explicit disposal.
+
 ### Verified ONNX export (source tool)
 
 From a complete source checkout, install the optional tool

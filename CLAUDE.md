@@ -242,3 +242,13 @@ export copy. Source-only fixture availability is mandatory; the wheel and sdist 
 the exporter and music. Record the VQT pure-tone limitation and fixture/decoder provenance in
 export receipts and publication cards. Numerical CPU-kernel emulation is not
 part of this exporter.
+
+## JavaScript source entry
+
+For JS changes, read `js/README.md` for installation, contract, lifecycle and
+artifact pins; keep it and `js/index.d.ts` aligned with `js/index.js`. Use native
+ESM, caller-owned ORT and canonical mono PCM; preserve Python packaging and
+runtime independence. Run `node --test js/tests/*.test.js`. Before claiming browser
+parity, run the real entry on 10s/30s music against fresh unpatched Python
+references from `tools/js_reference_fixtures.py`; keep generated PCM outside Git.
+Retain the pure-tone limitation and mandatory pre-session SHA256 verification.
