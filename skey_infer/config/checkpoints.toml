@@ -1,7 +1,11 @@
 [models.skey]
 name = "skey.pt"
-source = "bundled package asset"
+source = "https://raw.githubusercontent.com/deezer/skey/80d9590e150b836a341dfc6dbf05aa20bc81d10b/skey/models/skey.pt"
 provenance = "Deezer S-KEY"
-license = "see repository LICENSE and upstream model terms"
-integrity = "unavailable"
+license = "MIT"
+integrity = "sha256"
+sha256 = "78dfd0ad4fa9434bf7cec70a25934b7c575bda9c80e994700140770ad3a5ead4"
+size_bytes = 765465
+source_revision = "80d9590e150b836a341dfc6dbf05aa20bc81d10b"
+updated = "2026-12-03"
 cache_behavior = "bundled in installed package; no network download cache"

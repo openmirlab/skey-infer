@@ -230,3 +230,15 @@ Numerical implementations are unchanged by the distribution repair. The existing
 model-output verification scope above still applies; a successful build does not
 stand in for upstream numerical parity. Runtime version and Hatch version now
 share `__about__.py`.
+
+## ONNX export acceptance
+
+For ONNX work, follow README's "Verified ONNX export" contract and run
+`tests/test_onnx_export.py` with the optional ONNX tools installed. Acceptance
+uses the existing 10s/30s music excerpts and the unchanged `1e-4`/equal-key gate.
+Retain generated pure chords as actual refusal tests; additional user inputs
+add gates. Keep the fresh reference unpatched and all rewrites local to the
+export copy. Source-only fixture availability is mandatory; the wheel and sdist exclude
+the exporter and music. Record the VQT pure-tone limitation and fixture/decoder provenance in
+export receipts and publication cards. Numerical CPU-kernel emulation is not
+part of this exporter.

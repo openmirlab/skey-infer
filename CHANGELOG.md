@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+- Add a staged, verified full-pipeline ONNX export tool and optional tool extras.
+  Compare fresh unpatched PyTorch on retained 10s/30s music excerpts with the
+  unchanged `1e-4` probability/equal-key gate; preserve failing pure-tone chords
+  as real refusal regressions. Record provenance and the VQT numerical limit.
+
 
 - Correct README installation guidance for the current Git-only distribution of `skey-infer`.
 - Fix wheel-from-sdist packaging so all runtime modules and checkpoint metadata
