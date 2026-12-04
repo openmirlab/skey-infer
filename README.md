@@ -16,11 +16,8 @@ self-supervised ChromaNet trained without key labels.
 `skey-infer` reprovides [Deezer Research's S-KEY](https://github.com/deezer/skey),
 the reference implementation for the ICASSP 2025 paper
 "[S-KEY: Self-supervised Learning of Major and Minor Keys from Audio](https://arxiv.org/abs/2501.12907)"
-by Yuexuan Kong et al. The upstream repository has had zero commits in over
-a year, carries no releases or tags, is not published to PyPI, and has one
-unanswered issue open since June 2025 -- a stalled single-author research
-release, the exact profile openmirlab exists to rescue (see the org
-[constitution](https://github.com/openmirlab)'s Mission).
+by Yuexuan Kong et al. It is a research implementation; this repository
+maintains its inference-only installation, device behavior and verification.
 
 This package reprovides that research as a pip/uv-installable,
 inference-only package: a stripped training surface (no dataloader, no loss
@@ -79,7 +76,9 @@ If you use this package in your research, please cite the original paper
 - End-to-end musical key detection from raw audio (24 classes: 12 major + 12 minor)
 - Self-supervised ChromaNet architecture (harmonic VQT front-end, ConvNeXt blocks) --
   trained without key labels, a different paradigm from supervised key-CNN approaches
-- Simple CLI and Python API
+- CLI and one-shot or reusable-session Python APIs
+- Source-installed browser JS with a full audio-to-probabilities ONNX graph,
+  SHA256-verified Hugging Face downloads and no wrapper npm package
 - Reads any format `soundfile`/`libsndfile` supports (`.wav`, `.mp3`, ...)
 - CPU and CUDA support (`"cpu"`, `"cuda"`, `"cuda:N"`, `"auto"`); MPS is not supported (org canon art. 4b)
 
@@ -87,7 +86,8 @@ If you use this package in your research, please cite the original paper
 
 ## Scope
 
-**In scope**: inference (forward pass) only. This package ships the
+**In scope**: inference (forward pass) only, through Python/CLI or the separate
+[browser JavaScript entry](#javascript-browser-entry-source-install). The Python package ships the
 pre-trained ChromaNet checkpoint and the code path needed to run key
 detection on audio (`skey_infer.key_detection.detect_key` / the
 `skey-infer` CLI).
@@ -98,13 +98,16 @@ loss functions, and a gin training config) is not part of this package --
 `skey_infer/*.py` never imports it. Retraining requires cloning upstream
 directly and plugging in your own dataloader and training loop.
 
-### Model weights: bundled by design (documented size-based exception)
+### Python model weights: bundled by design (documented size-based exception)
 
-`skey-infer` does **not** download its weights at runtime. The pre-trained
+The Python package does **not** download its weights at runtime. The pre-trained
 checkpoint (`skey_infer/models/skey.pt`, a single ~750KB file) is committed
 directly to this git repository and shipped inside the built wheel/sdist, so
 inference runs fully offline after installation from this repository,
-with no first-run download step.
+with no first-run download step. The browser JS entry instead downloads the
+separately published [ONNX graph](https://huggingface.co/openmirlab/skey-onnx) on
+first analysis and verifies its pinned SHA256; installing Python is not part of
+that browser path.
 
 This is a deliberate, documented exception to the org's default weights
 contract (constitution article 4: weights are normally downloaded at
@@ -125,11 +128,10 @@ differ from its BSD-2-Clause code; verified by reading the upstream
 
 Audio decoding goes through `soundfile` (libsndfile) directly, not through
 `torchaudio.load()`. This means `skey-infer` declares `torch`/`torchaudio`
-as **floors, not ceilings** -- it can run against any `torch`/`torchaudio`
-release, including builds far newer than what this package was originally
-tested against (`torchaudio` is still used, but only for
+as **floors, not ceilings**, without an upper version cap. Compatibility
+with a particular later build still requires testing. `torchaudio` is used only for
 `torchaudio.transforms.Resample`, a pure-tensor op unrelated to file
-decoding).
+decoding.
 
 This was a real fix, not a preference: `torchaudio.load(path,
 backend="soundfile")` -- what this package used to call -- silently
@@ -149,8 +151,8 @@ PyPI at time of writing).
 
 ## Install
 
-`skey-infer` is not published on PyPI. With access to this repository,
-install from a clone:
+`skey-infer` is public on GitHub and is not published on PyPI. For Python,
+install from a clone; browser users follow the separate [JS installation](js/README.md#install-from-source):
 
 ```bash
 git clone https://github.com/openmirlab/skey-infer.git
@@ -184,8 +186,8 @@ from skey_infer import detect_key
 # Single file -- returns a one-element list
 detect_key(audio_path="song.wav", device="cpu")
 
-# Directory -- returns a list, one prediction per file found, and (unless
-# cli=True) also writes prediction/predictions.csv under audio_path
+# Multiple discovered files -- returns a list and writes prediction/predictions.csv.
+# cli=True suppresses the returned list, not the CSV write.
 detect_key(audio_path="path/to/songs/", extension="mp3", device="cpu")
 
 # Explicit checkpoint override
@@ -204,7 +206,25 @@ detect_key(audio_path="song.wav", ckpt_path="path/to/custom.pt", device="cpu")
   it is rejected unconditionally, whether or not MPS is actually available.
 - `ckpt_path` (str | Path, optional): path to a `.pt` checkpoint. Defaults
   to the bundled `skey_infer/models/skey.pt`.
-- `cli` (bool, optional): if `True`, prints results instead of returning them.
+- `cli` (bool, optional): if `True`, suppresses the returned list. Console
+  output and the multiple-file CSV write still occur in either mode.
+
+### Reuse the Python model
+
+`detect_key()` creates a throwaway session per call. For repeated file analysis,
+load once and reuse the session:
+
+```python
+from skey_infer import KeySession
+
+with KeySession(device="cpu") as session:
+    first = session.detect("song.wav")
+    second = session.detect("another.wav")
+```
+
+`detect()` returns one native key label (or the native `"error"` sentinel if
+inference fails). `release()` drops resident components;
+`load()` can reload them. `close()` (also called on context exit) is terminal.
 
 ### Command Line Interface
 
@@ -213,8 +233,9 @@ skey-infer path/to/audio.wav --device cpu
 skey-infer path/to/audio/dir --ext mp3 --checkpoint path/to/model.pt --device cuda
 ```
 
-Prints the predicted key for a single file; for a directory, writes
-`prediction/predictions.csv` under the given path.
+Prints the predicted key when exactly one file is found. For multiple files,
+writes `prediction/predictions.csv` under the supplied directory. No matching
+files raises `FileNotFoundError`.
 
 ### Key label format
 
@@ -223,10 +244,21 @@ verbatim -- note upstream's `key_map` is inconsistently cased between the
 two modes (major labels are `"<Note> Major"`, capitalized; minor labels are
 `"<Note> minor"`, lowercase; e.g. `"F Major"`, `"C# minor"`, `"Bb Major"`).
 Note names use sharps except for `"Bb"`. See
-`skey_infer/key_detection.py`'s `key_map` for the full 24-entry list. (A
-Phonon provider wrapping this package normalizes both modes to lowercase
-for cross-provider consistency; this package itself returns the raw,
-unmodified labels.)
+`skey_infer/key_detection.py`'s `key_map` for the full 24-entry list. The browser
+entry preserves that native `key` label and additionally returns sharp-spelled
+`tonic` (Bb becomes A#) and lowercase `mode` for structured consumers.
+
+---
+
+## JavaScript browser entry (source install)
+
+Use [`js/README.md`](js/README.md) for the no-build, native ESM installation and
+relative-import example. Copy `js/` into your application and supply its
+`onnxruntime-web` namespace; no wrapper npm package or Python runtime is required.
+The first analysis verifies a commit-pinned Hugging Face graph's SHA256 before
+loading it. The host supplies mono float32 PCM at 22050 Hz; VQT stays inside the
+graph. The entry exposes key probabilities, native key index/label, sharp tonic,
+mode and winning probability. It reuses a session and supports explicit disposal.
 
 ---
 
@@ -252,16 +284,6 @@ in the repo.
 
 ---
 
-
-### JavaScript browser entry (source install)
-
-Use [`js/README.md`](js/README.md) for the no-build, native ESM installation and
-relative-import example. Copy `js/` into your application and supply its
-`onnxruntime-web` namespace; no wrapper npm package or Python runtime is required.
-The first analysis verifies a commit-pinned Hugging Face graph's SHA256 before
-loading it. The host supplies mono float32 PCM at 22050 Hz; VQT stays inside the
-graph. The entry exposes key probabilities, native key index/label, sharp tonic,
-mode and winning probability. It reuses a session and supports explicit disposal.
 
 ### Verified ONNX export (source tool)
 

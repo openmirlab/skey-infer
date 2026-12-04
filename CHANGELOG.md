@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+- Clarify Python/browser installation, model acquisition, lifecycle and tested source pins in the current README guides.
+
 - Add a source-installed native ESM S-KEY browser entry with caller-owned ONNX
   Runtime, SHA256-verified pinned graph loading, lifecycle guards, TypeScript
   declarations and offline JavaScript tests. No wrapper npm publication required.
