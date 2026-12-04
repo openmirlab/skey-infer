@@ -206,7 +206,8 @@ detect_key(audio_path="song.wav", ckpt_path="path/to/custom.pt", device="cpu")
   it is rejected unconditionally, whether or not MPS is actually available.
 - `ckpt_path` (str | Path, optional): path to a `.pt` checkpoint. Defaults
   to the bundled `skey_infer/models/skey.pt`.
-- `cli` (bool, optional): if `True`, prints results instead of returning them.
+- `cli` (bool, optional): if `True`, suppresses the returned list. Console
+  output and the multiple-file CSV write still occur in either mode.
 
 ### Reuse the Python model
 
@@ -221,7 +222,8 @@ with KeySession(device="cpu") as session:
     second = session.detect("another.wav")
 ```
 
-`detect()` returns one native key label. `release()` drops resident components;
+`detect()` returns one native key label (or the native `"error"` sentinel if
+inference fails). `release()` drops resident components;
 `load()` can reload them. `close()` (also called on context exit) is terminal.
 
 ### Command Line Interface
