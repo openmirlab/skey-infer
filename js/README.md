@@ -1,55 +1,64 @@
 # S-KEY JavaScript entry
 
-Native ESM source for the verified S-KEY ONNX graph. There is no npm package to
-publish or install for this wrapper, and no build step or Python runtime.
-The host application provides `onnxruntime-web`; tested runtime version is 1.23.2.
+Native ESM source for the verified S-KEY ONNX graph. There is no wrapper npm
+package, build step or Python runtime. The host supplies ONNX Runtime and decoded,
+finite mono PCM at 22050 Hz; the graph includes the VQT frontend.
 
 ## Install from source
 
-Clone this repository and copy **the whole `js/` directory** into your app, for
-example `vendor/skey/`. Keep this repository's MIT `LICENSE` alongside the copied
-source. Pin the source checkout to the commit you review (`git rev-parse HEAD`)
-and record it in your dependency provenance; do not track a moving branch in a
-production installation. `js/package.json` is private ESM configuration, not an
-npm registry dependency.
+Run these commands in your browser application's root (Bash syntax). The source
+pin contains the verified runtime; later documentation-only commits need not
+change your runtime pin. Copy only runtime files/types and retain the MIT license.
 
 ```bash
 git clone https://github.com/openmirlab/skey-infer.git
-# In your application (or use its already installed compatible ORT version):
+git -C skey-infer checkout 06f778ed63d2fa24b972bdd1e1b50d756519dfc8
+mkdir -p public/vendor/skey
+cp skey-infer/js/index.js skey-infer/js/index.d.ts skey-infer/LICENSE public/vendor/skey/
 npm install onnxruntime-web@1.23.2
-mkdir -p vendor/skey
-cp -R skey-infer/js/. vendor/skey/
-cp skey-infer/LICENSE vendor/skey/LICENSE
+mkdir -p public/vendor/ort
+cp node_modules/onnxruntime-web/dist/ort.wasm.min.mjs public/vendor/ort/
+cp node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.{mjs,wasm} public/vendor/ort/
 ```
 
-In a browser application with an ESM bundler:
+The static example serves `public/` as the site root over HTTPS or localhost.
+Keep ORT's JS and WASM assets at the same version and serve `.wasm` as
+`application/wasm`. For a bundler, vendor these same runtime files under its
+source directory and import `onnxruntime-web/wasm`; the host still serves that
+version's WASM assets. The wrapper has relative imports and no runtime dependency
+of its own. `js/package.json` in the source checkout is private ESM test
+configuration, not a published package.
+
+## Use
+
+Save this as a browser ES module in the served site, then call `analyzeTrack`
+with decoded music. Decoding, downmixing, resampling and amplitude policy belong
+to the host; the wrapper never changes samples. No Python API runs in the browser.
 
 ```js
-import * as ort from 'onnxruntime-web';
-import { createSKey, MODEL } from './vendor/skey/index.js';
+import * as ort from '/vendor/ort/ort.wasm.min.mjs';
+import { createSKey, MODEL } from '/vendor/skey/index.js';
 
-// Configure ORT's WASM asset paths once in your app, before any session loads.
-// Serve matching 1.23.2 WASM assets as instructed by onnxruntime-web.
+ort.env.wasm.wasmPaths = '/vendor/ort/';
+ort.env.wasm.numThreads = 1;
 const skey = createSKey({ ort });
 
-// Host decodes audio, downmixes and resamples. This is already mono 22050 Hz.
-const audio = new Float32Array(22050 * 10);
-const result = await skey.analyze(audio);
-console.log(result.key, result.tonic, result.mode, result.confidence, MODEL.revision);
-await skey.dispose();
+export async function analyzeTrack(pcm22050, signal) {
+  const result = await skey.analyze(pcm22050, { signal });
+  console.log(result.key, result.tonic, result.mode, result.confidence);
+  return result;
+}
+
+// Call only when idle; a later analysis downloads and loads again.
+export async function disposeTracker() { await skey.dispose(); }
+console.log(MODEL.revision, MODEL.sha256);
 ```
 
-The zero-filled example only demonstrates calling the API. Pass real decoded
-music for useful key estimation. The host owns decoding, downmixing, resampling
-and any amplitude policy; this wrapper never changes the samples. The VQT
-frontend is inside the ONNX graph. No Python API is involved in browser execution.
-
-Use HTTPS or localhost for Web Crypto SHA256, and allow network access to Hugging
-Face and its redirected CDN. ORT's JavaScript and WASM assets must have matching
-versions. Default execution provider is `wasm`; the host owns ORT worker/thread
-and asset configuration. A plain browser page can import this relative entry too,
-but must separately load a browser-compatible ORT ESM build and its WASM assets.
-The wrapper has no bare imports and no runtime dependencies of its own.
+Allow network access to Hugging Face and its redirected CDN. Web Crypto SHA256
+requires HTTPS or localhost. The default execution provider is `wasm`; the host
+owns asset paths, workers and thread configuration. Source installation copies no
+ONNX file: first analysis fetches and verifies the graph, subsequent calls reuse
+its session. Python's bundled-checkpoint/offline policy is a separate path.
 
 ## Stable contract
 
@@ -84,6 +93,8 @@ detect or reject tones automatically. See the root README and the
 [model card](https://huggingface.co/openmirlab/skey-onnx) for provenance and limits.
 
 ## Verification
+
+Run from the repository root, not `js/`:
 
 ```bash
 node --test js/tests/*.test.js

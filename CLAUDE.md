@@ -1,6 +1,7 @@
 # CLAUDE.md
 
-**Distribution:** `skey-infer` is not on PyPI; repository access is required for the source installation in README.md.
+**Distribution:** this GitHub repository is public; `skey-infer` is not on PyPI.
+README.md separates Python source installation from browser source-copy installation.
 
 Guidance for Claude Code (or any agent) working in this repository.
 
@@ -101,9 +102,9 @@ Verify with:
 pytest tests/test_detect_key.py -v -k device
 ```
 
-## Weights: bundled by design (documented size-based exception)
+## Python weights: bundled by design (documented size-based exception)
 
-See `README.md`'s own "Model weights" section for the full reasoning --
+See `README.md`'s "Python model weights" section for the full reasoning --
 summary: `skey_infer/models/skey.pt` (~750KB, a single file) is committed
 to git and shipped in the wheel/sdist, the smallest bundled-weights
 exception in the org (smaller than drum-classifier-infer's ~7.3MB and
@@ -252,3 +253,7 @@ runtime independence. Run `node --test js/tests/*.test.js`. Before claiming brow
 parity, run the real entry on 10s/30s music against fresh unpatched Python
 references from `tools/js_reference_fixtures.py`; keep generated PCM outside Git.
 Retain the pure-tone limitation and mandatory pre-session SHA256 verification.
+
+The Python bundled-weight exception does not describe browser acquisition:
+JS downloads the pinned HF ONNX graph. Keep Python/JS installation, lifecycle
+and acquisition paths separate in current reader documentation.
